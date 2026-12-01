@@ -59,20 +59,26 @@ class CleanPullRequestTests(RemoteTestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("checked 3 commits", result.stdout)
 
-    def test_missing_pull_request_ref_checks_the_event_head(self) -> None:
+    def test_missing_pull_request_ref_checks_the_event_head_on_a_branch(self) -> None:
+        head = self.remote.commit("Add x", files={"x.txt": "x\n"})
+        self.remote.push(head, "refs/heads/feature")
+
+        result = self.remote.run_action(self.remote.event(head=head))
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("checked 1 commit, 1 changed file", result.stdout)
+
+    def test_missing_pull_request_ref_checks_the_event_head_behind_the_merge_ref(self) -> None:
         head = self.remote.commit("Add x", files={"x.txt": "x\n"})
         merge = self.remote.git(
             "commit-tree", f"{head}^{{tree}}", "-p", self.remote.base, "-p", head, "-m", "Merge"
         )
-        for ref, sha in (("refs/heads/feature", head), ("refs/pull/1/merge", merge)):
-            with self.subTest(ref=ref):
-                self.remote.push(sha, ref)
+        self.remote.push(merge, "refs/pull/1/merge")
 
-                result = self.remote.run_action(self.remote.event(head=head))
+        result = self.remote.run_action(self.remote.event(head=head))
 
-                self.assertEqual(result.returncode, 0, result.stdout)
-                self.assertIn("checked 1 commit, 1 changed file", result.stdout)
-                self.remote.git("push", "--quiet", str(self.remote.bare), f":{ref}")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("checked 1 commit, 1 changed file", result.stdout)
 
     def test_credential_appears_only_in_the_mask_line(self) -> None:
         head = self.remote.commit("Add x", files={"x.txt": "x\n"})
