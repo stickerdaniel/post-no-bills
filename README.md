@@ -50,7 +50,7 @@ jobs:
   post-no-bills:
     runs-on: ubuntu-latest
     steps:
-      - uses: stickerdaniel/post-no-bills@98e7cdb959d45d723813ffd55637eb86e55c0555 # v4.1.1
+      - uses: stickerdaniel/post-no-bills@440399ebbd4e79b12b0c18716549dfb75ed5b4a8 # v4.1.2
 ```
 
 Make `post-no-bills` a required check. Keep the release SHA pinned and give the job no `if:`: GitHub counts a skipped job as passing.
