@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [4.1.2] - 2026-12-01
+
 ### Fixed
 
 - The action tries the event's head commit by its SHA from the base repository when GitHub has not created the pull request's `refs/pull/<number>/head` ref, instead of failing with `couldn't find remote ref`
@@ -52,7 +54,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Versions 1.0.0 to 2.2.0 were early releases and are no longer published. Their commits stay in the history of `main`. Before 2.2.0 the repository was `stickerdaniel/agent-guardrails`; `uses:` references to that name do not resolve.
 
-[Unreleased]: https://github.com/stickerdaniel/post-no-bills/compare/v4.1.1...HEAD
+[Unreleased]: https://github.com/stickerdaniel/post-no-bills/compare/v4.1.2...HEAD
+[4.1.2]: https://github.com/stickerdaniel/post-no-bills/compare/v4.1.1...v4.1.2
 [4.1.1]: https://github.com/stickerdaniel/post-no-bills/compare/v4.1.0...v4.1.1
 [4.1.0]: https://github.com/stickerdaniel/post-no-bills/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/stickerdaniel/post-no-bills/compare/v3.1.0...v4.0.0
