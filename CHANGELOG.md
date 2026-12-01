@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A pull request whose `refs/pull/<number>/head` ref GitHub has not created passes or fails on its commits. The action fetches the event's head commit by its SHA from the base repository when that ref is missing, instead of failing with `couldn't find remote ref`
+
 ## [4.1.1] - 2026-11-22
 
 ### Changed
