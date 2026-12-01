@@ -59,6 +59,27 @@ class CleanPullRequestTests(RemoteTestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("checked 3 commits", result.stdout)
 
+    def test_missing_pull_request_ref_checks_the_event_head_on_a_branch(self) -> None:
+        head = self.remote.commit("Add x", files={"x.txt": "x\n"})
+        self.remote.push(head, "refs/heads/feature")
+
+        result = self.remote.run_action(self.remote.event(head=head))
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("checked 1 commit, 1 changed file", result.stdout)
+
+    def test_missing_pull_request_ref_checks_the_event_head_behind_the_merge_ref(self) -> None:
+        head = self.remote.commit("Add x", files={"x.txt": "x\n"})
+        merge = self.remote.git(
+            "commit-tree", f"{head}^{{tree}}", "-p", self.remote.base, "-p", head, "-m", "Merge"
+        )
+        self.remote.push(merge, "refs/pull/1/merge")
+
+        result = self.remote.run_action(self.remote.event(head=head))
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("checked 1 commit, 1 changed file", result.stdout)
+
     def test_credential_appears_only_in_the_mask_line(self) -> None:
         head = self.remote.commit("Add x", files={"x.txt": "x\n"})
         self.remote.open_pull_request(head)
@@ -229,6 +250,12 @@ class FailClosedTests(RemoteTestCase):
         self.remote.open_pull_request(new)
         result = self.remote.run_action(self.remote.event(head=old))
         self._fails_with("head moved since the event", result)
+
+    def test_head_missing_from_the_base_repository_fails(self) -> None:
+        head = self.remote.commit("Add x", files={"x.txt": "x\n"})
+        result = self.remote.run_action(self.remote.event(head=head))
+        self._fails_with("git fetch failed", result)
+        self.assertIn(head, result.stdout)
 
     def test_base_commit_missing_from_history_fails(self) -> None:
         head = self.remote.commit("Add x", files={"x.txt": "x\n"})

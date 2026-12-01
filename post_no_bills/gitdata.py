@@ -396,16 +396,13 @@ def _read(repo: _Repository, settings: Settings) -> PullRequest:
 
     # Always the base repository, also for a pull request from a fork. The
     # full history of exactly two refs: no depth, no filter, no tags.
-    repo.git(
-        "fetch",
-        "--quiet",
-        "--no-tags",
-        "--no-recurse-submodules",
-        f"{settings.server_url}/{settings.repository}.git",
-        f"refs/heads/{settings.base_ref}:refs/base",
-        f"refs/pull/{settings.number}/head:refs/head",
-        authenticated=True,
-    )
+    pull_ref = f"refs/pull/{settings.number}/head"
+    try:
+        _fetch(repo, settings, pull_ref)
+    except GitError as error:
+        if str(error) != f"git fetch failed: fatal: couldn't find remote ref {pull_ref}":
+            raise
+        _fetch(repo, settings, settings.head_sha)
 
     fetched_head = repo.git("rev-parse", "--verify", "refs/head^{commit}").decode().strip()
     if fetched_head != settings.head_sha:
@@ -432,6 +429,19 @@ def _read(repo: _Repository, settings: Settings) -> PullRequest:
     # The pull request is not blamed for what its base branch added.
     files = _changed_files(repo, diff_base, settings.head_sha, extensions)
     return PullRequest(commits, diff_base, files)
+
+
+def _fetch(repo: _Repository, settings: Settings, head: str) -> None:
+    repo.git(
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--no-recurse-submodules",
+        f"{settings.server_url}/{settings.repository}.git",
+        f"refs/heads/{settings.base_ref}:refs/base",
+        f"{head}:refs/head",
+        authenticated=True,
+    )
 
 
 def _commits(repo: _Repository, revision_range: str) -> list[Commit]:
