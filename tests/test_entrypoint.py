@@ -249,6 +249,7 @@ class FailClosedTests(RemoteTestCase):
         head = self.remote.commit("Add x", files={"x.txt": "x\n"})
         result = self.remote.run_action(self.remote.event(head=head))
         self._fails_with("git fetch failed", result)
+        self.assertIn(head, result.stdout)
 
     def test_base_commit_missing_from_history_fails(self) -> None:
         head = self.remote.commit("Add x", files={"x.txt": "x\n"})

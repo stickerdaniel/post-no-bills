@@ -400,10 +400,7 @@ def _read(repo: _Repository, settings: Settings) -> PullRequest:
     try:
         _fetch(repo, settings, pull_ref)
     except GitError as error:
-        # GitHub sometimes never creates the pull request's head ref. The
-        # event's head commit is then fetched by its SHA, as actions/checkout
-        # does, and a moved head goes to the run for the new head.
-        if f"couldn't find remote ref {pull_ref}" not in str(error):
+        if str(error) != f"git fetch failed: fatal: couldn't find remote ref {pull_ref}":
             raise
         _fetch(repo, settings, settings.head_sha)
 
