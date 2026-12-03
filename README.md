@@ -55,7 +55,10 @@ jobs:
 
 Make `post-no-bills` a required check. Keep the release SHA pinned and give the job no `if:`: GitHub counts a skipped job as passing.
 
-A public repository needs an Actions policy that allows `pull_request_target`. Since December 2, 2026, GitHub blocks the event without one, and the run ends in `startup_failure`: "GitHub restricts `pull_request_target` on public repositories by default." Add the policy under **Settings**, **Actions**, **Policies**, or run this as a repository admin in a clone:
+A public repository needs an Actions policy that allows `pull_request_target`. Since December 2, 2026, GitHub blocks the event without one, and the run ends in `startup_failure`: "GitHub restricts `pull_request_target` on public repositories by default." Add the policy under **Settings**, **Actions**, **Policies**, or run the script below as a repository admin in a clone.
+
+<details>
+<summary><strong>Admin script</strong></summary>
 
 ```bash
 gh api -X POST 'repos/{owner}/{repo}/actions/policies' \
@@ -72,6 +75,8 @@ gh api -X POST 'repos/{owner}/{repo}/actions/policies' \
 }
 EOF
 ```
+
+</details>
 
 The action refuses `pull_request`. Under that event the workflow file and its inputs come from the pull request, so a pull request could turn its own check off.
 
