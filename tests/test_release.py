@@ -189,7 +189,7 @@ class Origin:
             "Initial commit",
             files={
                 ".github/release.py": _HELPER.read_text(encoding="utf-8"),
-                "CHANGELOG.md": _CHANGELOG,
+                "docs/CHANGELOG.md": _CHANGELOG,
                 "tests/__init__.py": "",
                 "tests/test_passing.py": _PASSING,
             },
@@ -598,7 +598,8 @@ class NotesTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
-        (root / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+        (root / "docs").mkdir()
+        (root / "docs" / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
         out = root / "notes.md"
         env = {
             "PATH": os.environ.get("PATH", os.defpath),

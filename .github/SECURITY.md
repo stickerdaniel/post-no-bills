@@ -4,7 +4,7 @@ This action runs with a repository token on pull requests from anyone, including
 
 ## Reporting a vulnerability
 
-Use [GitHub private vulnerability reporting](../../security/advisories/new) for this repository. Do not open a public issue for exploitable problems.
+Use [GitHub private vulnerability reporting](https://github.com/stickerdaniel/post-no-bills/security/advisories/new) for this repository. Do not open a public issue for exploitable problems.
 
 You can expect an initial response within 7 days. Please include the release you pin, your caller workflow, and a run URL or the pull request contents that reproduce it.
 

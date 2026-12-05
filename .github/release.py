@@ -5,7 +5,7 @@ step, in the root of a checkout of the pushed tag.
                      GITHUB_SHA, which is checked out and is the current tip
                      of main on origin
     test             runs the unit tests; none run counts as a failure
-    notes <file>     writes the CHANGELOG.md section of the tag's version
+    notes <file>     writes the docs/CHANGELOG.md section of the tag's version
     publish <notes>  creates the GitHub release, or finds it published, then
                      reads it back: its tag, its commit, and immutability
 
@@ -105,11 +105,11 @@ def test() -> None:
 def notes(path: str) -> None:
     version = _tag()[1:]
     heading = re.compile(rf"## \[{re.escape(version)}\] - [0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}")
-    lines = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+    lines = Path("docs/CHANGELOG.md").read_text(encoding="utf-8").splitlines()
     starts = [index for index, line in enumerate(lines) if heading.fullmatch(line)]
     if len(starts) != 1:
         raise Refusal(
-            f"CHANGELOG.md has {len(starts)} headings '## [{version}] - YYYY-MM-DD', not one"
+            f"docs/CHANGELOG.md has {len(starts)} headings '## [{version}] - YYYY-MM-DD', not one"
         )
     section: list[str] = []
     for line in lines[starts[0] + 1 :]:
@@ -118,7 +118,7 @@ def notes(path: str) -> None:
         section.append(line)
     text = "\n".join(section).strip("\n")
     if not text.strip():
-        raise Refusal(f"the CHANGELOG.md section for {version} is empty")
+        raise Refusal(f"the docs/CHANGELOG.md section for {version} is empty")
     Path(path).write_text(text + "\n", encoding="utf-8")
     print(text)
 
