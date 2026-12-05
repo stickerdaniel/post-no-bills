@@ -33,7 +33,7 @@ jobs:
           python-version: "3.10"
       - name: Run the tests
         run: python3 .github/release.py test
-      - name: Require release notes in CHANGELOG.md
+      - name: Require release notes in docs/CHANGELOG.md
         run: python3 .github/release.py notes "$RUNNER_TEMP/notes.md"
 
   publish:
@@ -52,7 +52,7 @@ jobs:
       # Again, because main may have moved while the tests ran.
       - name: Require a lightweight vX.Y.Z tag on the tip of main
         run: python3 .github/release.py check
-      - name: Take the release notes from CHANGELOG.md
+      - name: Take the release notes from docs/CHANGELOG.md
         run: python3 .github/release.py notes "$RUNNER_TEMP/notes.md"
       - name: Publish the release and read it back
         env:
