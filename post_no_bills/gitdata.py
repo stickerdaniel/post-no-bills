@@ -389,10 +389,7 @@ def _read(repo: _Repository, settings: Settings) -> PullRequest:
     extensions = BINARY_EXTENSIONS | settings.policy.additional_binary_extensions
     repo.git("init", "--bare", "--quiet", "--template=")
 
-    # Run inside the fresh repository: there is no reflog for @{-N} to expand.
-    branch = repo.run("check-ref-format", "--branch", settings.base_ref)
-    if branch.returncode != 0 or branch.stdout.rstrip(b"\n") != settings.base_ref.encode():
-        raise GitError("pull_request.base.ref is not a valid branch name")
+    _require_branch(repo, settings.base_ref, "pull_request.base.ref")
 
     # Always the base repository, also for a pull request from a fork. The
     # full history of exactly two refs: no depth, no filter, no tags.
@@ -404,8 +401,10 @@ def _read(repo: _Repository, settings: Settings) -> PullRequest:
             raise
         _fetch(repo, settings, settings.head_sha)
 
-    fetched_head = repo.git("rev-parse", "--verify", "refs/head^{commit}").decode().strip()
-    if fetched_head != settings.head_sha:
+    if _fetched_head(repo) != settings.head_sha and settings.head_branch is not None:
+        _require_branch(repo, settings.head_branch, "pull_request.head.ref")
+        _fetch(repo, settings, f"refs/heads/{settings.head_branch}")
+    if _fetched_head(repo) != settings.head_sha:
         raise GitError("head moved since the event; the run for the new head decides")
     for name, sha in (("base", settings.base_sha), ("head", settings.head_sha)):
         if repo.run("cat-file", "-e", f"{sha}^{{commit}}").returncode != 0:
@@ -431,6 +430,13 @@ def _read(repo: _Repository, settings: Settings) -> PullRequest:
     return PullRequest(commits, diff_base, files)
 
 
+def _require_branch(repo: _Repository, name: str, where: str) -> None:
+    # Run inside the fresh repository: there is no reflog for @{-N} to expand.
+    branch = repo.run("check-ref-format", "--branch", name)
+    if branch.returncode != 0 or branch.stdout.rstrip(b"\n") != name.encode():
+        raise GitError(f"{where} is not a valid branch name")
+
+
 def _fetch(repo: _Repository, settings: Settings, head: str) -> None:
     repo.git(
         "fetch",
@@ -438,10 +444,14 @@ def _fetch(repo: _Repository, settings: Settings, head: str) -> None:
         "--no-tags",
         "--no-recurse-submodules",
         f"{settings.server_url}/{settings.repository}.git",
-        f"refs/heads/{settings.base_ref}:refs/base",
-        f"{head}:refs/head",
+        f"+refs/heads/{settings.base_ref}:refs/base",
+        f"+{head}:refs/head",
         authenticated=True,
     )
+
+
+def _fetched_head(repo: _Repository) -> str:
+    return repo.git("rev-parse", "--verify", "refs/head^{commit}").decode().strip()
 
 
 def _commits(repo: _Repository, revision_range: str) -> list[Commit]:
