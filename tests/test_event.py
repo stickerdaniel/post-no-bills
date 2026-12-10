@@ -78,6 +78,14 @@ class LoadTests(unittest.TestCase):
         self.assertEqual(settings.policy.model_attribution, "host")
         self.assertEqual(settings.policy.hidden_unicode, "error")
 
+    def test_head_branch_is_read_only_from_the_base_repository(self) -> None:
+        def head(full_name: str) -> dict:
+            return {"sha": _HEAD, "ref": "feature", "repo": {"full_name": full_name}}
+
+        self.assertEqual(self._load(_payload(head=head("owner/repo"))).head_branch, "feature")
+        self.assertIsNone(self._load(_payload(head=head("fork/repo"))).head_branch)
+        self.assertIsNone(self._load(_payload(head={"sha": _HEAD, "ref": "x", "repo": None})).head_branch)
+
     def test_null_body_is_accepted_as_none(self) -> None:
         self.assertIsNone(self._load(_payload(body=None)).body)
 
@@ -119,6 +127,8 @@ class LoadTests(unittest.TestCase):
             "pull_request.base.ref is not a branch name": (
                 _payload(base={"ref": "", "sha": _BASE}), None),
             "pull_request.user.login is not a string": (_payload(user={"login": None}), None),
+            "pull_request.head.ref is not a branch name": (
+                _payload(head={"sha": _HEAD, "repo": {"full_name": "owner/repo"}}), None),
         }
         for message, (payload, raw) in cases.items():
             with self.subTest(message=message):

@@ -175,6 +175,7 @@ class Remote:
         login: str = "jane",
         number: int = 1,
         base_ref: str = "main",
+        head_branch: str | None = None,
     ) -> Path:
         payload = {
             "pull_request": {
@@ -186,6 +187,10 @@ class Remote:
                 "head": {"sha": head},
             }
         }
+        if head_branch is not None:
+            payload["pull_request"]["head"].update(
+                ref=head_branch, repo={"full_name": self.repository}
+            )
         path = self.root / "event.json"
         path.write_text(json.dumps(payload), encoding="utf-8")
         return path

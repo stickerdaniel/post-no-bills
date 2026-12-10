@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- When `refs/pull/<number>/head` still names an older commit, the action fetches the head branch of a same-repository pull request and checks the event's head commit if the branch names it, instead of failing with `head moved since the event`
+
 ## [4.1.2] - 2026-12-01
 
 ### Fixed

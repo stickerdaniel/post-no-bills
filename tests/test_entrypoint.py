@@ -251,6 +251,41 @@ class FailClosedTests(RemoteTestCase):
         result = self.remote.run_action(self.remote.event(head=old))
         self._fails_with("head moved since the event", result)
 
+    def test_lagging_pull_request_ref_checks_the_event_head_on_its_branch(self) -> None:
+        old = self.remote.commit("Add x", files={"x.txt": "x\n"})
+        new = self.remote.commit("Add y", files={"y.txt": "y\n"})
+        self.remote.open_pull_request(old)
+        self.remote.push(new, "refs/heads/feature")
+
+        result = self.remote.run_action(self.remote.event(head=new, head_branch="feature"))
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("checked 2 commits, 2 changed files", result.stdout)
+
+    def test_head_moved_since_the_event_fails_with_a_lagging_pull_request_ref(self) -> None:
+        old = self.remote.commit("Add x", files={"x.txt": "x\n"})
+        event_head = self.remote.commit("Add y", files={"y.txt": "y\n"})
+        newest = self.remote.commit("Add z", files={"z.txt": "z\n"})
+        self.remote.open_pull_request(old)
+        self.remote.push(newest, "refs/heads/feature")
+        result = self.remote.run_action(self.remote.event(head=event_head, head_branch="feature"))
+        self._fails_with("head moved since the event", result)
+
+    def test_head_moved_since_the_event_fails_on_its_branch_too(self) -> None:
+        old = self.remote.commit("Add x", files={"x.txt": "x\n"})
+        new = self.remote.commit("Add y", files={"y.txt": "y\n"})
+        self.remote.open_pull_request(new)
+        self.remote.push(new, "refs/heads/feature")
+        result = self.remote.run_action(self.remote.event(head=old, head_branch="feature"))
+        self._fails_with("head moved since the event", result)
+
+    def test_invalid_head_branch_fails(self) -> None:
+        old = self.remote.commit("Add x", files={"x.txt": "x\n"})
+        new = self.remote.commit("Add y", files={"y.txt": "y\n"})
+        self.remote.open_pull_request(old)
+        result = self.remote.run_action(self.remote.event(head=new, head_branch="a..b"))
+        self._fails_with("pull_request.head.ref is not a valid branch name", result)
+
     def test_head_missing_from_the_base_repository_fails(self) -> None:
         head = self.remote.commit("Add x", files={"x.txt": "x\n"})
         result = self.remote.run_action(self.remote.event(head=head))
