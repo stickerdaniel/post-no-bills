@@ -48,3 +48,10 @@ jobs:
           release-version: 0.0.0
           changelog: docs/CHANGELOG.md
           notes-file: ${{ runner.temp }}/notes.md
+
+      # The publish job reads the notes with release.py, so both readers must
+      # agree on the folded section.
+      - name: Read the folded notes the way the publish job does
+        run: |
+          GITHUB_REF=refs/tags/v0.0.0 GITHUB_REF_NAME=v0.0.0 python3 .github/release.py notes "$RUNNER_TEMP/release-py.md"
+          cmp "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/release-py.md"
