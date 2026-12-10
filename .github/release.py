@@ -104,12 +104,12 @@ def test() -> None:
 
 def notes(path: str) -> None:
     version = _tag()[1:]
-    heading = re.compile(rf"## \[{re.escape(version)}\] - [0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}")
+    heading = re.compile(rf"## {re.escape(version)} \([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}\)")
     lines = Path("docs/CHANGELOG.md").read_text(encoding="utf-8").splitlines()
     starts = [index for index, line in enumerate(lines) if heading.fullmatch(line)]
     if len(starts) != 1:
         raise Refusal(
-            f"docs/CHANGELOG.md has {len(starts)} headings '## [{version}] - YYYY-MM-DD', not one"
+            f"docs/CHANGELOG.md has {len(starts)} headings '## {version} (YYYY-MM-DD)', not one"
         )
     section: list[str] = []
     for line in lines[starts[0] + 1 :]:

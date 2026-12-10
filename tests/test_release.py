@@ -23,35 +23,37 @@ _HELPER = ROOT / ".github" / "release.py"
 _REPOSITORY = "owner/repo"
 _CHECKOUT = "actions/checkout@"
 _SETUP_PYTHON = "actions/setup-python@"
+_GUARDRAILS = "stickerdaniel/pr-guardrails@"
 
 _CHANGELOG = """\
 # Changelog
 
-## [Unreleased]
+<!-- towncrier release notes start -->
 
-### Added
-
-- Something not released yet
-
-## [1.2.30] - 2026-09-01
+## 1.2.30 (2026-09-01)
 
 - A version whose name starts like the released one
 
-## [1.2.3] - 2026-09-28
+## 1.2.3 (2026-09-28)
 
-### Added
+### Features
 
-- The released change
+- The released change. ([#7](https://github.com/owner/repo/pull/7))
 
-### Fixed
 
-- A released fix
+### Bug Fixes
 
-## [1.2.2] - 2026-08-01
+- A released fix. ([#8](https://github.com/owner/repo/pull/8))
+
+
+## 1.2.2 (2026-08-01)
 
 - An older release
 """
-_SECTION = "### Added\n\n- The released change\n\n### Fixed\n\n- A released fix\n"
+_SECTION = (
+    "### Features\n\n- The released change. ([#7](https://github.com/owner/repo/pull/7))\n\n\n"
+    "### Bug Fixes\n\n- A released fix. ([#8](https://github.com/owner/repo/pull/8))\n"
+)
 
 _PASSING = "import unittest\n\n\nclass Passing(unittest.TestCase):\n    def test_passes(self):\n        pass\n"
 _SKIPPED = (
@@ -342,7 +344,7 @@ def run_workflow(
             if "uses" in step:
                 if step["uses"].startswith(_CHECKOUT):
                     workspace = origin.checkout(_expand(step["with"]["ref"], context))
-                elif not step["uses"].startswith(_SETUP_PYTHON):
+                elif not step["uses"].startswith((_SETUP_PYTHON, _GUARDRAILS)):
                     raise AssertionError(f"no stand-in for {step['uses']}")
                 continue
             step_env = dict(env)
@@ -628,10 +630,11 @@ class NotesTests(unittest.TestCase):
 
     def test_refuses_anything_but_one_dated_section_with_content(self) -> None:
         cases = {
-            "missing": _CHANGELOG.replace("## [1.2.3] - 2026-09-28", "## [1.2.4] - 2026-09-28"),
-            "only a longer version": _CHANGELOG.replace("## [1.2.3] - 2026-09-28\n", ""),
-            "undated": _CHANGELOG.replace("## [1.2.3] - 2026-09-28", "## [1.2.3]"),
-            "twice": _CHANGELOG + "\n## [1.2.3] - 2026-09-29\n\n- Again\n",
+            "missing": _CHANGELOG.replace("## 1.2.3 (2026-09-28)", "## 1.2.4 (2026-09-28)"),
+            "only a longer version": _CHANGELOG.replace("## 1.2.3 (2026-09-28)\n", ""),
+            "undated": _CHANGELOG.replace("## 1.2.3 (2026-09-28)", "## 1.2.3"),
+            "the old heading": _CHANGELOG.replace("## 1.2.3 (2026-09-28)", "## [1.2.3] - 2026-09-28"),
+            "twice": _CHANGELOG + "\n## 1.2.3 (2026-09-29)\n\n- Again\n",
             "empty": _CHANGELOG.replace(_SECTION, "\n"),
         }
         for case, changelog in cases.items():

@@ -27,10 +27,10 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -no-color
 
 Releases are lightweight `vX.Y.Z` tags on the current green `main` tip with an immutable GitHub release. A published version is never moved or reused; a fix ships as a new patch release. A removed or renamed input, a stricter default, or a new check that fails by default is a major version.
 
-Before tagging, move the Unreleased entries under `## [X.Y.Z] - YYYY-MM-DD` in docs/CHANGELOG.md, add the version's compare link at the bottom, and ensure no merge is queued. Keep `main` and the new tag unchanged until the release workflow and its readback finish. Then verify that both still name the released commit and that the release is immutable. A mismatch stops delivery and requires investigation; the workflow's last ref check is not an atomic publication lock.
+Before tagging, merge a PR that folds the fragments into docs/CHANGELOG.md with `uvx --from towncrier==26.9.0 towncrier build --version X.Y.Z --yes`, and ensure no merge is queued. The release stops when a fragment is left or the version has no section. Keep `main` and the new tag unchanged until the release workflow and its readback finish. Then verify that both still name the released commit and that the release is immutable. A mismatch stops delivery and requires investigation; the workflow's last ref check is not an atomic publication lock.
 
 GitHub offers no API to list a release on GitHub Marketplace. After the readback, open the release's edit page, select **Publish this Action to the GitHub Marketplace**, and update the release.
 
 ## Pull requests
 
-Keep PRs small and single-purpose. Describe the problem, the change, and how you verified it. A change to a check needs a failing fixture and a clean counterpart in `tests/`. The template's last line is the model attribution this repository requires of its own pull requests.
+Keep PRs small and single-purpose. Describe the problem, the change, and how you verified it. A `feat`, `fix` or breaking PR adds a fragment to [changelog.d](../changelog.d/README.md). A change to a check needs a failing fixture and a clean counterpart in `tests/`. The template's last line is the model attribution this repository requires of its own pull requests.

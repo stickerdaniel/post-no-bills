@@ -4,6 +4,8 @@
     "config:best-practices",
     ":semanticCommits",
     ":semanticCommitTypeAll(chore)",
-    "schedule:weekly"
-  ]
+    "schedule:weekly",
+    "github>stickerdaniel/pr-guardrails#4b915d99be86195c99cdd2938a2d6c4dfba84934"
+  ],
+  "description": "pr-guardrails v1.2.0"
 }
