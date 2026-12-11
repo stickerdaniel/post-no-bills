@@ -5,7 +5,6 @@ step, in the root of a checkout of the pushed tag.
                      GITHUB_SHA, which is checked out and is the current tip
                      of main on origin
     test             runs the unit tests; none run counts as a failure
-    notes <file>     writes the docs/CHANGELOG.md section of the tag's version
     publish <notes>  creates the GitHub release, or finds it published, then
                      reads it back: its tag, its commit, and immutability
 
@@ -14,6 +13,7 @@ Standard library, git and gh only. Every doubt exits 1.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -102,27 +102,6 @@ def test() -> None:
     print(f"release: {executed} tests passed, {len(result.skipped)} skipped")
 
 
-def notes(path: str) -> None:
-    version = _tag()[1:]
-    heading = re.compile(rf"## {re.escape(version)} \([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}\)")
-    lines = Path("docs/CHANGELOG.md").read_text(encoding="utf-8").splitlines()
-    starts = [index for index, line in enumerate(lines) if heading.fullmatch(line)]
-    if len(starts) != 1:
-        raise Refusal(
-            f"docs/CHANGELOG.md has {len(starts)} headings '## {version} (YYYY-MM-DD)', not one"
-        )
-    section: list[str] = []
-    for line in lines[starts[0] + 1 :]:
-        if line.startswith("## "):
-            break
-        section.append(line)
-    text = "\n".join(section).strip("\n")
-    if not text.strip():
-        raise Refusal(f"the docs/CHANGELOG.md section for {version} is empty")
-    Path(path).write_text(text + "\n", encoding="utf-8")
-    print(text)
-
-
 def _api(path: str) -> dict | None:
     """The JSON object GitHub answers for path, or None for a 404. gh prints
     the error body on stdout and exits 1; nothing else proves absence."""
@@ -138,7 +117,7 @@ def _api(path: str) -> dict | None:
     raise Refusal(f"gh api {path} failed: {proc.stderr.strip() or proc.stdout.strip()}")
 
 
-def _verify(repository: str, tag: str, sha: str, release: dict) -> None:
+def _verify(repository: str, tag: str, sha: str, release: dict, notes: bytes) -> None:
     if release.get("tag_name") != tag:
         raise Refusal(f"the release for {tag} names the tag {release.get('tag_name')!r}")
     if release.get("draft") is not False or release.get("prerelease") is not False:
@@ -151,6 +130,12 @@ def _verify(repository: str, tag: str, sha: str, release: dict) -> None:
         raise Refusal(f"the release {tag} does not rest on a lightweight tag")
     if target.get("sha") != sha:
         raise Refusal(f"the release {tag} is on {target.get('sha')}, not {sha}")
+    body = release.get("body")
+    if not isinstance(body, str) or body.encode() != notes:
+        published = hashlib.sha256(body.encode()).hexdigest() if isinstance(body, str) else "no body"
+        raise Refusal(
+            f"the release {tag} body has sha256 {published}, not the verified notes {hashlib.sha256(notes).hexdigest()}"
+        )
     print(f"release: {release.get('html_url')} is immutable and on {sha}")
 
 
@@ -181,10 +166,10 @@ def publish(notes_path: str) -> None:
     else:
         # A rerun after a publication. It passes only for the same commit.
         print(f"::notice::release {tag} already exists; verifying it instead of creating it")
-    _verify(repository, tag, sha, release)
+    _verify(repository, tag, sha, release, Path(notes_path).read_bytes())
 
 
-_COMMANDS = {"check": check, "test": test, "notes": notes, "publish": publish}
+_COMMANDS = {"check": check, "test": test, "publish": publish}
 
 
 def main(argv: list[str]) -> int:
