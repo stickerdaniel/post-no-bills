@@ -33,8 +33,15 @@ jobs:
           python-version: "3.10"
       - name: Run the tests
         run: python3 .github/release.py test
+      # A leftover fragment, a missing section or an entry over 90 characters
+      # stops the release here, before the job that can publish.
       - name: Require release notes in docs/CHANGELOG.md
-        run: python3 .github/release.py notes "$RUNNER_TEMP/notes.md"
+        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        with:
+          check: release-notes
+          release-version: ${{ github.ref_name }}
+          changelog: docs/CHANGELOG.md
+          notes-file: ${{ runner.temp }}/notes.md
 
   publish:
     needs: verify

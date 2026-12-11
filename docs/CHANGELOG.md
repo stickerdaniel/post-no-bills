@@ -2,9 +2,9 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Sections after 4.1.3 come from the fragments in [changelog.d](../changelog.d); 4.1.3 and earlier follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+<!-- towncrier release notes start -->
 
 ## [4.1.3] - 2026-12-10
 
@@ -60,7 +60,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Versions 1.0.0 to 2.2.0 were early releases and are no longer published. Their commits stay in the history of `main`. Before 2.2.0 the repository was `stickerdaniel/agent-guardrails`; `uses:` references to that name do not resolve.
 
-[Unreleased]: https://github.com/stickerdaniel/post-no-bills/compare/v4.1.3...HEAD
 [4.1.3]: https://github.com/stickerdaniel/post-no-bills/compare/v4.1.2...v4.1.3
 [4.1.2]: https://github.com/stickerdaniel/post-no-bills/compare/v4.1.1...v4.1.2
 [4.1.1]: https://github.com/stickerdaniel/post-no-bills/compare/v4.1.0...v4.1.1
