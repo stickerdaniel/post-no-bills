@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check the changelog fragment
-        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        uses: stickerdaniel/pr-guardrails@e18297c227d30246a2fde18526802ec7626f55d9 # v1.3.0
         with:
           check: fragment
 
@@ -42,16 +42,10 @@ jobs:
           uvx --from towncrier==26.9.0 towncrier build --version 0.0.0 --yes
 
       - name: Check the folded release notes
-        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        uses: stickerdaniel/pr-guardrails@e18297c227d30246a2fde18526802ec7626f55d9 # v1.3.0
         with:
           check: release-notes
           release-version: 0.0.0
           changelog: docs/CHANGELOG.md
           notes-file: ${{ runner.temp }}/notes.md
 
-      # The publish job reads the notes with release.py, so both readers must
-      # agree on the folded section.
-      - name: Read the folded notes the way the publish job does
-        run: |
-          GITHUB_REF=refs/tags/v0.0.0 GITHUB_REF_NAME=v0.0.0 python3 .github/release.py notes "$RUNNER_TEMP/release-py.md"
-          cmp "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/release-py.md"

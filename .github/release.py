@@ -5,7 +5,6 @@ step, in the root of a checkout of the pushed tag.
                      GITHUB_SHA, which is checked out and is the current tip
                      of main on origin
     test             runs the unit tests; none run counts as a failure
-    notes <file>     writes the docs/CHANGELOG.md section of the tag's version
     publish <notes>  creates the GitHub release, or finds it published, then
                      reads it back: its tag, its commit, and immutability
 
@@ -20,7 +19,6 @@ import re
 import subprocess
 import sys
 import unittest
-from pathlib import Path
 
 # Semantic versioning without leading zeros, so that no version can have two
 # tags. The workflow's tag filter is a glob and lets v01.2.3 through.
@@ -102,27 +100,6 @@ def test() -> None:
     print(f"release: {executed} tests passed, {len(result.skipped)} skipped")
 
 
-def notes(path: str) -> None:
-    version = _tag()[1:]
-    heading = re.compile(rf"## {re.escape(version)} \([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}\)")
-    lines = Path("docs/CHANGELOG.md").read_text(encoding="utf-8").splitlines()
-    starts = [index for index, line in enumerate(lines) if heading.fullmatch(line)]
-    if len(starts) != 1:
-        raise Refusal(
-            f"docs/CHANGELOG.md has {len(starts)} headings '## {version} (YYYY-MM-DD)', not one"
-        )
-    section: list[str] = []
-    for line in lines[starts[0] + 1 :]:
-        if line.startswith("## "):
-            break
-        section.append(line)
-    text = "\n".join(section).strip("\n")
-    if not text.strip():
-        raise Refusal(f"the docs/CHANGELOG.md section for {version} is empty")
-    Path(path).write_text(text + "\n", encoding="utf-8")
-    print(text)
-
-
 def _api(path: str) -> dict | None:
     """The JSON object GitHub answers for path, or None for a 404. gh prints
     the error body on stdout and exits 1; nothing else proves absence."""
@@ -184,7 +161,7 @@ def publish(notes_path: str) -> None:
     _verify(repository, tag, sha, release)
 
 
-_COMMANDS = {"check": check, "test": test, "notes": notes, "publish": publish}
+_COMMANDS = {"check": check, "test": test, "publish": publish}
 
 
 def main(argv: list[str]) -> int:

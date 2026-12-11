@@ -1,9 +1,12 @@
 """The release gate, run the way release.yml runs it: its steps in order, in a
-fresh clone of a synthetic origin with real tags, and a stand-in for gh that
-answers the way gh 2.100 answers the GitHub API."""
+fresh clone of a synthetic origin with real tags, a stand-in for gh that
+answers the way gh 2.100 answers the GitHub API, and stand-ins for the notes
+composer and the artifact actions."""
 
 from __future__ import annotations
 
+import hashlib
+import itertools
 import json
 import os
 import re
@@ -24,6 +27,8 @@ _REPOSITORY = "owner/repo"
 _CHECKOUT = "actions/checkout@"
 _SETUP_PYTHON = "actions/setup-python@"
 _GUARDRAILS = "stickerdaniel/pr-guardrails@"
+_UPLOAD = "actions/upload-artifact@"
+_DOWNLOAD = "actions/download-artifact@"
 
 _CHANGELOG = """\
 # Changelog
@@ -53,6 +58,15 @@ _CHANGELOG = """\
 _SECTION = (
     "### Features\n\n- The released change. ([#7](https://github.com/owner/repo/pull/7))\n\n\n"
     "### Bug Fixes\n\n- A released fix. ([#8](https://github.com/owner/repo/pull/8))\n"
+)
+
+# What pr-guardrails v1.3.0 composes from that section, in its format: unlike
+# the section, it has H2 headings, a folded fix, credits and a compare link.
+_COMPOSED = (
+    "## Features\n\n- The released change. ([#7](https://github.com/owner/repo/pull/7) by @jane)\n\n"
+    "<details>\n<summary><b>Bug Fixes (1)</b></summary>\n\n"
+    "- A released fix. ([#8](https://github.com/owner/repo/pull/8) by @joe)\n\n</details>\n\n"
+    "**Full Changelog**: https://github.com/owner/repo/compare/v1.2.2...v1.2.3\n"
 )
 
 _PASSING = "import unittest\n\n\nclass Passing(unittest.TestCase):\n    def test_passes(self):\n        pass\n"
@@ -210,6 +224,14 @@ class Origin:
         self.log.touch()
         self.set_state()
 
+        # The run's artifact storage: id to (name, bytes). Each upload takes
+        # the next id, as the artifact service hands out new ids.
+        self.artifacts: dict[int, tuple[str, bytes]] = {}
+        self.artifact_ids = itertools.count(1001)
+        self.downloads: list[str] = []
+        self.compositions: list[dict] = []
+        self.compose: Callable[[int], str] = lambda attempt: _COMPOSED
+
     def git(self, *args: str, cwd: Path | None = None) -> str:
         proc = subprocess.run(
             ["git", *args], cwd=cwd or self.work, env=git_env(self.home), capture_output=True, text=True
@@ -301,29 +323,91 @@ class Origin:
 
 
 def _expand(value: object, context: dict[str, str]) -> object:
-    if not isinstance(value, str) or "${{" not in value:
+    """Each ${{ name }} in value, from context. A step or job output that was
+    never set is empty, as on GitHub; any other unknown name is an error."""
+    if not isinstance(value, str):
         return value
-    return context[re.fullmatch(r"\$\{\{ (\S+) \}\}", value).group(1)]
+
+    def lookup(match: re.Match) -> str:
+        name = match.group(1)
+        if name.startswith(("steps.", "needs.")):
+            return context.get(name, "")
+        return context[name]
+
+    return re.sub(r"\$\{\{ (\S+) \}\}", lookup, value)
 
 
 class Run:
-    """The outcome of every job, and the log of each job that ran."""
+    """The outcome and outputs of every job, the log and step summary of each
+    job that ran, and the attempt they come from."""
 
-    def __init__(self) -> None:
+    def __init__(self, attempt: int = 1) -> None:
+        self.attempt = attempt
         self.outcomes: dict[str, str] = {}
+        self.outputs: dict[str, dict[str, str]] = {}
         self.logs: dict[str, str] = {}
+        self.summaries: dict[str, str] = {}
         self.failed_step: dict[str, str] = {}
 
 
+def _compose(origin: Origin, attempt: int, inputs: dict) -> str:
+    """pr-guardrails: records its inputs and writes the composed notes."""
+    origin.compositions.append(inputs)
+    Path(inputs["notes-file"]).write_text(origin.compose(attempt), encoding="utf-8")
+    return ""
+
+
+def _upload(origin: Origin, inputs: dict, outputs: dict[str, str]) -> str:
+    """upload-artifact v7: one file, a new id per upload, and with overwrite
+    the artifact of the same name deleted first."""
+    path = Path(inputs["path"])
+    if not path.is_file():
+        assert inputs["if-no-files-found"] == "error"
+        return f"No files were found with the provided path: {path}"
+    for artifact_id, (name, _) in list(origin.artifacts.items()):
+        if name == inputs["name"]:
+            if str(inputs.get("overwrite")).lower() != "true":
+                return f"an artifact named {name} already exists"
+            del origin.artifacts[artifact_id]
+    artifact_id = next(origin.artifact_ids)
+    origin.artifacts[artifact_id] = (inputs["name"], path.read_bytes())
+    outputs["artifact-id"] = str(artifact_id)
+    return ""
+
+
+def _download(origin: Origin, inputs: dict) -> str:
+    """download-artifact v8: the listed ids, or every artifact of the run when
+    none is listed. A single artifact lands in path itself."""
+    ids = [part.strip() for part in inputs.get("artifact-ids", "").split(",") if part.strip()]
+    origin.downloads.append(inputs.get("artifact-ids", ""))
+    found = {key: value for key, value in origin.artifacts.items() if not ids or str(key) in ids}
+    if ids and not found:
+        return "None of the provided artifact IDs were found"
+    for name, content in found.values():
+        directory = Path(inputs["path"]) / ("" if len(found) == 1 else name)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "notes.md").write_bytes(content)
+    return ""
+
+
 def run_workflow(
-    origin: Origin, tag: str, sha: str, *, after: dict[str, Callable[[], None]] | None = None
+    origin: Origin,
+    tag: str,
+    sha: str,
+    *,
+    after: dict[str, Callable[[], None]] | None = None,
+    stop_after: tuple[str, str] | None = None,
+    previous: Run | None = None,
 ) -> Run:
     """release.yml's jobs in their needs order. A job whose needs did not all
     succeed is skipped, as GitHub skips it. Each job gets its own checkout and
-    RUNNER_TEMP; a run step starts the way the runner's default shell does."""
+    RUNNER_TEMP; a run step starts the way the runner's default shell does.
+
+    stop_after names a job and a step after which the job fails, as when the
+    runner is lost. With previous, this is "Re-run failed jobs" of that run:
+    jobs that succeeded there keep their outcome and outputs."""
     jobs = yamlsubset.load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-    context = {"github.sha": sha, "github.token": TOKEN}
-    run = Run()
+    run = Run(previous.attempt + 1 if previous else 1)
     pending = list(jobs)
     while pending:
         name = next(
@@ -332,37 +416,76 @@ def run_workflow(
             if not set(_needs(jobs[job])) & set(pending)
         )
         pending.remove(name)
+        if previous and previous.outcomes.get(name) == "success":
+            run.outcomes[name] = "success"
+            run.outputs[name] = previous.outputs.get(name, {})
+            continue
         if any(run.outcomes[need] != "success" for need in _needs(jobs[name])):
             run.outcomes[name] = "skipped"
             continue
-        env = origin.env(tag, sha)
+        env = origin.env(tag, sha, GITHUB_RUN_ATTEMPT=str(run.attempt))
+        summary = Path(env["RUNNER_TEMP"]) / "step-summary.md"
+        summary.touch()
+        env["GITHUB_STEP_SUMMARY"] = str(summary)
+        context = {
+            "github.sha": sha,
+            "github.token": TOKEN,
+            "github.ref_name": tag,
+            "runner.temp": env["RUNNER_TEMP"],
+        }
+        for need in _needs(jobs[name]):
+            for key, value in run.outputs[need].items():
+                context[f"needs.{need}.outputs.{key}"] = value
         workspace: Path | None = None
         log: list[str] = []
         run.outcomes[name] = "success"
-        for step in jobs[name]["steps"]:
+        for index, step in enumerate(jobs[name]["steps"]):
             label = step.get("name") or step["uses"]
+            outputs: dict[str, str] = {}
+            error = ""
             if "uses" in step:
+                inputs = {key: _expand(value, context) for key, value in step.get("with", {}).items()}
                 if step["uses"].startswith(_CHECKOUT):
-                    workspace = origin.checkout(_expand(step["with"]["ref"], context))
-                elif not step["uses"].startswith((_SETUP_PYTHON, _GUARDRAILS)):
+                    workspace = origin.checkout(inputs["ref"])
+                elif step["uses"].startswith(_GUARDRAILS):
+                    error = _compose(origin, run.attempt, inputs)
+                elif step["uses"].startswith(_UPLOAD):
+                    error = _upload(origin, inputs, outputs)
+                elif step["uses"].startswith(_DOWNLOAD):
+                    error = _download(origin, inputs)
+                elif not step["uses"].startswith(_SETUP_PYTHON):
                     raise AssertionError(f"no stand-in for {step['uses']}")
-                continue
-            step_env = dict(env)
-            step_env.update({key: _expand(value, context) for key, value in step.get("env", {}).items()})
-            proc = subprocess.run(
-                ["bash", "-e", "-c", step["run"]],
-                cwd=workspace,
-                env=step_env,
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            log.append(f"--- {label}\n{proc.stdout}{proc.stderr}")
-            if proc.returncode:
+                log.append(f"--- {label}\n{error}")
+            else:
+                step_output = Path(env["RUNNER_TEMP"]) / f"output-{index}"
+                step_output.touch()
+                step_env = dict(env, GITHUB_OUTPUT=str(step_output))
+                step_env.update({key: _expand(value, context) for key, value in step.get("env", {}).items()})
+                proc = subprocess.run(
+                    ["bash", "-e", "-c", step["run"]],
+                    cwd=workspace,
+                    env=step_env,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                )
+                log.append(f"--- {label}\n{proc.stdout}{proc.stderr}")
+                error = "failed" if proc.returncode else ""
+                for line in step_output.read_text(encoding="utf-8").splitlines():
+                    key, _, value = line.partition("=")
+                    outputs[key] = value
+            if "id" in step:
+                for key, value in outputs.items():
+                    context[f"steps.{step['id']}.outputs.{key}"] = value
+            if error or stop_after == (name, label):
                 run.outcomes[name] = "failure"
                 run.failed_step[name] = label
                 break
         run.logs[name] = "".join(log)
+        run.summaries[name] = summary.read_text(encoding="utf-8")
+        run.outputs[name] = {
+            key: _expand(value, context) for key, value in jobs[name].get("outputs", {}).items()
+        }
         if run.outcomes[name] == "success" and after and name in after:
             after[name]()
     return run
@@ -390,12 +513,110 @@ class WorkflowTests(_OriginTestCase):
         self.assertEqual(run.outcomes, {"verify": "success", "publish": "success"}, run.logs)
         self.assertEqual(set(self.origin.releases()), {"v1.2.3"})
         release = self.origin.releases()["v1.2.3"]
-        self.assertEqual(release["body"], _SECTION)
+        self.assertEqual(release["body"], _COMPOSED)
         self.assertEqual(release["name"], "v1.2.3")
         (create,) = self.origin.creates()
         self.assertIn("--verify-tag", create)
         self.assertIn("release: 1 tests passed, 0 skipped", run.logs["verify"])
         self.assertIn(f"is immutable and on {sha}", run.logs["publish"])
+
+    def test_the_notes_are_composed_for_exactly_the_pushed_tag(self) -> None:
+        sha = self.origin.tip
+        self.origin.tag("v1.2.3", sha)
+        run_workflow(self.origin, "v1.2.3", sha)
+
+        (inputs,) = self.origin.compositions
+        self.assertEqual(inputs["release-version"], "v1.2.3")
+        self.assertEqual(inputs["release-tag"], "v1.2.3")
+        self.assertEqual(inputs["previous-tag"], "auto")
+        self.assertEqual(inputs["changelog"], "docs/CHANGELOG.md")
+
+    def test_the_verify_job_records_the_artifact_it_hands_over(self) -> None:
+        sha = self.origin.tip
+        self.origin.tag("v1.2.3", sha)
+        run = run_workflow(self.origin, "v1.2.3", sha)
+
+        ((artifact_id, (name, content)),) = self.origin.artifacts.items()
+        self.assertEqual((name, content), ("release-notes", _COMPOSED.encode()))
+        digest = hashlib.sha256(content).hexdigest()
+        self.assertEqual(run.outputs["verify"], {"artifact-id": str(artifact_id), "sha256": digest})
+        self.assertEqual(
+            run.summaries["verify"],
+            f"release-notes artifact {artifact_id}, sha256 {digest}, run attempt 1\n",
+        )
+        self.assertEqual(self.origin.downloads, [str(artifact_id)])
+
+    def test_a_rerun_producer_hands_over_its_own_notes(self) -> None:
+        sha = self.origin.tip
+        self.origin.tag("v1.2.3", sha)
+        self.origin.compose = lambda attempt: _COMPOSED.replace("@jane", f"@jane{attempt}")
+        lost = run_workflow(self.origin, "v1.2.3", sha, stop_after=("verify", "Upload the release notes"))
+        self.assertEqual(lost.outcomes, {"verify": "failure", "publish": "skipped"}, lost.logs)
+        (first,) = self.origin.artifacts
+
+        run = run_workflow(self.origin, "v1.2.3", sha, previous=lost)
+
+        self.assertEqual(run.outcomes, {"verify": "success", "publish": "success"}, run.logs)
+        ((second, (_, content)),) = self.origin.artifacts.items()
+        self.assertNotEqual(second, first)
+        self.assertEqual(run.outputs["verify"]["artifact-id"], str(second))
+        self.assertIn("run attempt 2", run.summaries["verify"])
+        self.assertEqual(self.origin.releases()["v1.2.3"]["body"], content.decode())
+        self.assertIn("@jane2", content.decode())
+
+    def test_a_rerun_publish_job_uses_the_first_verify_job(self) -> None:
+        sha = self.origin.tip
+        self.origin.tag("v1.2.3", sha)
+        self.origin.set_state(api_status=502)
+        failed = run_workflow(self.origin, "v1.2.3", sha)
+        self.assertEqual(failed.outcomes, {"verify": "success", "publish": "failure"}, failed.logs)
+        self.origin.set_state(api_status=None)
+
+        run = run_workflow(self.origin, "v1.2.3", sha, previous=failed)
+
+        self.assertEqual(run.outcomes, {"verify": "success", "publish": "success"}, run.logs)
+        self.assertEqual(len(self.origin.compositions), 1)
+        self.assertEqual(run.outputs["verify"], failed.outputs["verify"])
+        self.assertEqual(self.origin.releases()["v1.2.3"]["body"], _COMPOSED)
+
+    def test_publish_refuses_a_missing_artifact_id_or_digest_before_downloading(self) -> None:
+        sha = self.origin.tip
+        self.origin.tag("v1.2.3", sha)
+        verified = run_workflow(self.origin, "v1.2.3", sha, stop_after=("publish", "Check out the tagged commit"))
+        for missing in ("artifact-id", "sha256"):
+            with self.subTest(missing=missing):
+                self.origin.downloads.clear()
+                verified.outputs["verify"] = dict(verified.outputs["verify"], **{missing: ""})
+                run = run_workflow(self.origin, "v1.2.3", sha, previous=verified)
+
+                self.assertEqual(run.outcomes["publish"], "failure", run.logs)
+                self.assertEqual(run.failed_step["publish"], "Require the release notes artifact")
+                self.assertIn("recorded no release notes artifact", run.logs["publish"])
+                self.assertEqual(self.origin.downloads, [])
+                self.assertEqual(self.origin.gh_calls(), [])
+
+    def test_publish_refuses_notes_it_cannot_match_to_the_verify_job(self) -> None:
+        def expire() -> None:
+            self.origin.artifacts.clear()
+
+        def tamper() -> None:
+            for artifact_id, (name, content) in self.origin.artifacts.items():
+                self.origin.artifacts[artifact_id] = (name, content + b"\n")
+
+        cases = {
+            "expired": (expire, "Download the release notes"),
+            "changed": (tamper, "Check the release notes against the verify job"),
+        }
+        for case, (change, step) in cases.items():
+            with self.subTest(case=case):
+                self.setUp()
+                sha = self.origin.tip
+                self.origin.tag("v1.2.3", sha)
+                run = run_workflow(self.origin, "v1.2.3", sha, after={"verify": change})
+
+                self.assertEqual(run.outcomes, {"verify": "success", "publish": "failure"}, run.logs)
+                self.assertEqual(run.failed_step["publish"], step)
+                self.assertEqual(self.origin.gh_calls(), [])
 
     def test_a_run_without_tests_publishes_nothing(self) -> None:
         sha = self.origin.commit("Drop the tests", files={"tests/test_passing.py": None})
@@ -593,56 +814,6 @@ class TestCountTests(unittest.TestCase):
         result = self._test(test_passing=_PASSING, test_failing=_FAILING)
         self.assertEqual(result.returncode, 1)
         self.assertIn("the tests failed", result.stdout)
-
-
-class NotesTests(unittest.TestCase):
-    def _notes(self, changelog: str, tag: str = "v1.2.3") -> tuple[subprocess.CompletedProcess, Path]:
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        root = Path(directory.name)
-        (root / "docs").mkdir()
-        (root / "docs" / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
-        out = root / "notes.md"
-        env = {
-            "PATH": os.environ.get("PATH", os.defpath),
-            "GITHUB_REF": f"refs/tags/{tag}",
-            "GITHUB_REF_NAME": tag,
-        }
-        result = subprocess.run(
-            [sys.executable, str(_HELPER), "notes", str(out)],
-            cwd=root,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        return result, out
-
-    def test_writes_exactly_the_section_of_the_tag(self) -> None:
-        result, out = self._notes(_CHANGELOG)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(out.read_text(encoding="utf-8"), _SECTION)
-
-    def test_the_last_section_ends_the_notes_at_the_end_of_the_file(self) -> None:
-        result, out = self._notes(_CHANGELOG, tag="v1.2.2")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(out.read_text(encoding="utf-8"), "- An older release\n")
-
-    def test_refuses_anything_but_one_dated_section_with_content(self) -> None:
-        cases = {
-            "missing": _CHANGELOG.replace("## 1.2.3 (2026-09-28)", "## 1.2.4 (2026-09-28)"),
-            "only a longer version": _CHANGELOG.replace("## 1.2.3 (2026-09-28)\n", ""),
-            "undated": _CHANGELOG.replace("## 1.2.3 (2026-09-28)", "## 1.2.3"),
-            "the old heading": _CHANGELOG.replace("## 1.2.3 (2026-09-28)", "## [1.2.3] - 2026-09-28"),
-            "twice": _CHANGELOG + "\n## 1.2.3 (2026-09-29)\n\n- Again\n",
-            "empty": _CHANGELOG.replace(_SECTION, "\n"),
-        }
-        for case, changelog in cases.items():
-            with self.subTest(case=case):
-                result, out = self._notes(changelog)
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn("::error::release: ", result.stdout)
-                self.assertFalse(out.exists())
 
 
 class PublishTests(_OriginTestCase):
