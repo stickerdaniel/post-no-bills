@@ -579,6 +579,19 @@ class WorkflowTests(_OriginTestCase):
         self.assertEqual(run.outputs["verify"], failed.outputs["verify"])
         self.assertEqual(self.origin.releases()["v1.2.3"]["body"], _COMPOSED)
 
+    def test_a_rerun_publish_job_fails_on_a_release_with_other_notes(self) -> None:
+        sha = self.origin.tip
+        self.origin.tag("v1.2.3", sha)
+        self.origin.set_state(api_status=502)
+        failed = run_workflow(self.origin, "v1.2.3", sha)
+        self.origin.set_state(api_status=None, releases={"v1.2.3": _release("v1.2.3")})
+
+        run = run_workflow(self.origin, "v1.2.3", sha, previous=failed)
+
+        self.assertEqual(run.outcomes, {"verify": "success", "publish": "failure"}, run.logs)
+        self.assertEqual(self.origin.creates(), [])
+        self.assertEqual(self.origin.releases()["v1.2.3"]["body"], _SECTION)
+
     def test_publish_refuses_a_missing_artifact_id_or_digest_before_downloading(self) -> None:
         sha = self.origin.tip
         self.origin.tag("v1.2.3", sha)
@@ -843,6 +856,16 @@ class PublishTests(_OriginTestCase):
         self.assertIn("::notice::release v1.2.3 already exists; verifying it", result.stdout)
         self.assertIn(f"is immutable and on {self.origin.tip}", result.stdout)
         self.assertEqual(self.origin.creates(), [])
+
+    def test_an_existing_release_with_other_notes_fails_unchanged(self) -> None:
+        self.origin.tag("v1.2.3", self.origin.tip)
+        self.origin.set_state(releases={"v1.2.3": _release("v1.2.3")})
+        self.notes.write_text(_COMPOSED, encoding="utf-8")
+        result = self._publish()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the release v1.2.3 body has sha256", result.stdout)
+        self.assertEqual(self.origin.creates(), [])
+        self.assertEqual(self.origin.releases()["v1.2.3"]["body"], _SECTION)
 
     def test_an_existing_release_on_another_commit_fails(self) -> None:
         parent = self.origin.tip

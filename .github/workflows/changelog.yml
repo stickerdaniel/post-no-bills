@@ -48,4 +48,3 @@ jobs:
           release-version: 0.0.0
           changelog: docs/CHANGELOG.md
           notes-file: ${{ runner.temp }}/notes.md
-

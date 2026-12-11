@@ -13,12 +13,14 @@ Standard library, git and gh only. Every doubt exits 1.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
 # Semantic versioning without leading zeros, so that no version can have two
 # tags. The workflow's tag filter is a glob and lets v01.2.3 through.
@@ -115,7 +117,7 @@ def _api(path: str) -> dict | None:
     raise Refusal(f"gh api {path} failed: {proc.stderr.strip() or proc.stdout.strip()}")
 
 
-def _verify(repository: str, tag: str, sha: str, release: dict) -> None:
+def _verify(repository: str, tag: str, sha: str, release: dict, notes: bytes) -> None:
     if release.get("tag_name") != tag:
         raise Refusal(f"the release for {tag} names the tag {release.get('tag_name')!r}")
     if release.get("draft") is not False or release.get("prerelease") is not False:
@@ -128,6 +130,12 @@ def _verify(repository: str, tag: str, sha: str, release: dict) -> None:
         raise Refusal(f"the release {tag} does not rest on a lightweight tag")
     if target.get("sha") != sha:
         raise Refusal(f"the release {tag} is on {target.get('sha')}, not {sha}")
+    body = release.get("body")
+    if not isinstance(body, str) or body.encode() != notes:
+        published = hashlib.sha256(body.encode()).hexdigest() if isinstance(body, str) else "no body"
+        raise Refusal(
+            f"the release {tag} body has sha256 {published}, not the verified notes {hashlib.sha256(notes).hexdigest()}"
+        )
     print(f"release: {release.get('html_url')} is immutable and on {sha}")
 
 
@@ -158,7 +166,7 @@ def publish(notes_path: str) -> None:
     else:
         # A rerun after a publication. It passes only for the same commit.
         print(f"::notice::release {tag} already exists; verifying it instead of creating it")
-    _verify(repository, tag, sha, release)
+    _verify(repository, tag, sha, release, Path(notes_path).read_bytes())
 
 
 _COMMANDS = {"check": check, "test": test, "publish": publish}
