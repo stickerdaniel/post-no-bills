@@ -104,8 +104,8 @@ SUBMODULE = "submodule"
 # other extension cannot be scanned and fails the check. A caller can add
 # extensions; _read joins them to these once.
 BINARY_EXTENSIONS = frozenset({
-    "png", "jpg", "jpeg", "gif", "webp", "ico", "pdf", "zip", "gz",
-    "woff", "woff2", "ttf", "otf", "mp4", "mov", "mp3", "wav",
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "ico", "pdf", "zip", "gz",
+    "woff", "woff2", "ttf", "otf", "mp4", "mov", "mp3", "wav", "mvt",
 })
 
 

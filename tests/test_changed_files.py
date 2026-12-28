@@ -511,6 +511,20 @@ class PolicyDriverTests(_ChangedFileTestCase):
                 )
                 self.assertNotIn("Invisible character", result.stdout)
 
+    def test_images_and_map_tiles_need_no_input(self) -> None:
+        avif = b"\0\0\0\x1cftypavif"
+        tile = b"\x1a\0\x78\x02"
+        head = self.remote.commit("Add", files={"sign.avif": avif, "12/2116/1374.mvt": tile})
+        allowed = self._run(head, {})
+        self.assertEqual(allowed.returncode, 0, allowed.stdout)
+        self.assertIn("post-no-bills: not scanned (binary): sign.avif\n", allowed.stdout)
+        self.assertIn("post-no-bills: not scanned (binary): 12/2116/1374.mvt\n", allowed.stdout)
+
+        disguised = self.remote.commit("Add", files={"13/1.mvt": f"a{_ZWSP}b\n"})
+        scanned = self._run(disguised, {})
+        self.assertEqual(scanned.returncode, 1, scanned.stdout)
+        self.assertIn("::error file=13/1.mvt,line=1,title=Invisible character::", scanned.stdout)
+
     def test_added_binary_format(self) -> None:
         wasm = b"\0asm\1\0\0\0"
         head = self.remote.commit("Add", files={"x.wasm": wasm, "y.wasm": f"a{_ZWSP}b\n"})

@@ -412,8 +412,8 @@ class ExclusionTests(unittest.TestCase):
             policy({"additional-binary-extensions": "wasm\navif"}),
         )
         self.assertIn(
-            "Only these formats may be binary: avif, gif, gz, ico, jpeg, jpg, mov, mp3, mp4, otf, "
-            "pdf, png, ttf, wasm, wav, webp, woff, woff2, zip.",
+            "Only these formats may be binary: avif, gif, gz, ico, jpeg, jpg, mov, mp3, mp4, "
+            "mvt, otf, pdf, png, ttf, wasm, wav, webp, woff, woff2, zip.",
             finding.message,
         )
 
