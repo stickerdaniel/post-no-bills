@@ -6,6 +6,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 4.2.0 (2026-12-28)
+
+### Features
+
+- AVIF images and MVT map tiles are built-in binary formats and need no extra input. ([#61](https://github.com/stickerdaniel/post-no-bills/pull/61))
+
+
 ## [4.1.3] - 2026-12-10
 
 ### Fixed
