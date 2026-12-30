@@ -25,7 +25,7 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -no-color
 
 ## Releasing
 
-The Release PR workflow keeps one pull request `chore(release): Release vX.Y.Z` open with the next version and the changelog of everything on `main`. Its checks start after a maintainer closes and reopens it. Merge it to release: the Release workflow runs the tests, tags the merge commit and creates an immutable GitHub release. A published version is never moved or reused; a fix ships as a new patch release. A removed or renamed input, a stricter default, or a new check that fails by default is a major version.
+The Release PR workflow keeps one pull request `chore(release): Release vX.Y.Z` open with the next version and the changelog of everything on `main`. Its checks start after a maintainer closes and reopens it. Merge it to release: the Release workflow runs the tests, tags the merge commit, creates an immutable GitHub release and thanks the outside authors of the listed pull requests with a comment there. A published version is never moved or reused; a fix ships as a new patch release. A removed or renamed input, a stricter default, or a new check that fails by default is a major version.
 
 GitHub offers no API to list a release on GitHub Marketplace. After the release, open the release's edit page, select **Publish this Action to the GitHub Marketplace**, and update the release.
 
