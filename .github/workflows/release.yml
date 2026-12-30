@@ -1,115 +1,32 @@
 name: Release
 
-# A release is a lightweight vX.Y.Z tag on the tip of main. The tag filter is
-# a glob, so .github/release.py checks the name again, exactly. A published
-# release is immutable: its tag never moves and its version is never reused.
-# To recover a failed release, rerun the failed jobs of the tag's run.
 on:
   push:
-    tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
+    branches: [main]
+    paths: [docs/CHANGELOG.md]
 
 permissions:
   contents: read
 
 jobs:
-  # Runs the tests with a read-only token, so no code under test ever runs
-  # next to the token that can publish.
-  verify:
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
-    outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      sha256: ${{ steps.digest.outputs.sha256 }}
     steps:
-      - name: Check out the tagged commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
           persist-credentials: false
-      - name: Require a lightweight vX.Y.Z tag on the tip of main
-        run: python3 .github/release.py check
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: "3.10"
-      - name: Run the tests
-        run: python3 .github/release.py test
-      # A leftover fragment, a missing section or an entry over 90 characters
-      # stops the release here, before the job that can publish. The notes are
-      # composed here, with the read-only token, and published unchanged.
-      - name: Compose the release notes from docs/CHANGELOG.md
-        uses: stickerdaniel/pr-guardrails@e18297c227d30246a2fde18526802ec7626f55d9 # v1.3.0
-        with:
-          check: release-notes
-          release-version: ${{ github.ref_name }}
-          release-tag: ${{ github.ref_name }}
-          previous-tag: auto
-          changelog: docs/CHANGELOG.md
-          notes-file: ${{ runner.temp }}/notes.md
-      # A rerun replaces the artifact; the publish job downloads it by ID.
-      - name: Upload the release notes
-        id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-notes
-          path: ${{ runner.temp }}/notes.md
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 90
-      - name: Record the release notes
-        id: digest
-        env:
-          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
-        run: |
-          sha256=$(sha256sum "$RUNNER_TEMP/notes.md" | cut -d ' ' -f 1)
-          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
-          printf 'release-notes artifact %s, sha256 %s, run attempt %s\n' \
-            "$ARTIFACT_ID" "$sha256" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
+          python-version: "3.13"
+      - run: python -m unittest discover -v
 
-  publish:
-    needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  release:
+    needs: test
     permissions:
       contents: write
-    steps:
-      - name: Check out the tagged commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      # Again, because main may have moved while the tests ran.
-      - name: Require a lightweight vX.Y.Z tag on the tip of main
-        run: python3 .github/release.py check
-      # An empty ID would make download-artifact fetch every artifact.
-      - name: Require the release notes artifact
-        env:
-          ARTIFACT_ID: ${{ needs.verify.outputs.artifact-id }}
-          NOTES_SHA256: ${{ needs.verify.outputs.sha256 }}
-        run: |
-          if [ -z "$ARTIFACT_ID" ] || [ -z "$NOTES_SHA256" ]; then
-            echo "::error::release: the verify job recorded no release notes artifact"
-            exit 1
-          fi
-      - name: Download the release notes
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.verify.outputs.artifact-id }}
-          path: ${{ runner.temp }}/release-notes
-      - name: Check the release notes against the verify job
-        env:
-          NOTES_SHA256: ${{ needs.verify.outputs.sha256 }}
-        run: |
-          sha256=$(sha256sum "$RUNNER_TEMP/release-notes/notes.md" | cut -d ' ' -f 1)
-          if [ "$sha256" != "$NOTES_SHA256" ]; then
-            echo "::error::release: the release notes have sha256 $sha256, not $NOTES_SHA256"
-            exit 1
-          fi
-      - name: Publish the release and read it back
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/release.py publish "$RUNNER_TEMP/release-notes/notes.md"
+      pull-requests: write
+    uses: stickerdaniel/release-captain/.github/workflows/release.yml@d4332e6d5fb7ca3fa7e703ac4e4f4ad5a33d007d # v1.1.0
+    with:
+      project: Post No Bills
+      changelog: docs/CHANGELOG.md

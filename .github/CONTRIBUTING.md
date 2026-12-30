@@ -25,11 +25,9 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -no-color
 
 ## Releasing
 
-Releases are lightweight `vX.Y.Z` tags on the current green `main` tip with an immutable GitHub release. A published version is never moved or reused; a fix ships as a new patch release. A removed or renamed input, a stricter default, or a new check that fails by default is a major version.
+The Release PR workflow keeps one pull request `chore(release): Release vX.Y.Z` open with the next version and the changelog of everything on `main`. Its checks start after a maintainer closes and reopens it. Merge it to release: the Release workflow runs the tests, tags the merge commit and creates an immutable GitHub release. A published version is never moved or reused; a fix ships as a new patch release. A removed or renamed input, a stricter default, or a new check that fails by default is a major version.
 
-Before tagging, merge a PR that folds the fragments into docs/CHANGELOG.md with `uvx --from towncrier==26.9.0 towncrier build --version X.Y.Z --yes`, and ensure no merge is queued. The release stops when a fragment is left or the version has no section. Keep `main` and the new tag unchanged until the release workflow and its readback finish. Then verify that both still name the released commit and that the release is immutable. A mismatch stops delivery and requires investigation; the workflow's last ref check is not an atomic publication lock.
-
-GitHub offers no API to list a release on GitHub Marketplace. After the readback, open the release's edit page, select **Publish this Action to the GitHub Marketplace**, and update the release.
+GitHub offers no API to list a release on GitHub Marketplace. After the release, open the release's edit page, select **Publish this Action to the GitHub Marketplace**, and update the release.
 
 ## Pull requests
 
