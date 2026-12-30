@@ -31,3 +31,4 @@ jobs:
         uses: ./
         with:
           model-attribution: host
+          additional-attribution-exemptions: github-actions[bot]
